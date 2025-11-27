@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>AutoClaim AI — Damage Detection Mock</title>
+
+<!-- html2canvas + jsPDF for optional PDF export -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+  /* ---------- Premium animated background & container ---------- */
+  :root{
+    --glass: rgba(255,255,255,0.06);
+    --muted: rgba(255,255,255,0.72);
+    --accent1: #6ad1ff;
+    --accent2: #7be2a1;
+    --card-bg: rgba(6,10,28,0.6);
+  }
+  html,body{height:100%;margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial;}
+  body{
+    background: linear-gradient(120deg,#0b2447 0%, #0b2a3b 40%, #2a1a6b 100%);
+    background-size:400% 400%;
+    animation: bgMove 18s linear infinite;
+    color:#eef6ff;
+    -webkit-font-smoothing:antialiased;
+  }
+  @keyframes bgMove{
+    0%{background-position:0% 50%}
+    50%{background-position:100% 50%}
+    100%{background-position:0% 50%}
+  }
+  .wrap{max-width:980px;margin:36px auto;padding:28px;border-radius:18px;background:linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.02));box-shadow:0 20px 60px rgba(2,6,23,0.6);backdrop-filter: blur(8px);}
+
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+  .brand{display:flex;gap:12px;align-items:center}
+  .logo{width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,var(--accent1),#8bd1ff);display:flex;align-items:center;justify-content:center;color:#042033;font-weight:800}
+  h1{margin:0;font-size:20px}
+  p.lead{margin:0;color:var(--muted);font-size:13px}
+
+  /* layout */
+  .grid{display:grid;grid-template-columns:360px 1fr;gap:18px;align-items:start}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}}
+
+  /* left card (controls) */
+  .card{background:var(--card-bg);border-radius:12px;padding:14px;box-shadow: inset 0 1px 0 rgba(255,255,255,0.02)}
+  .label{font-size:13px;color:var(--muted);margin-bottom:8px;font-weight:600}
+  .file-row{display:flex;gap:8px;align-items:center}
+  input[type=file]{display:none}
+  .btn{
+    background:linear-gradient(90deg,var(--accent1), #8bd1ff);
+    border:none;color:#042033;padding:10px 12px;border-radius:10px;font-weight:700;cursor:pointer;
+    box-shadow:0 8px 20px rgba(0,0,0,0.35);
+  }
+  .btn.ghost{background:transparent;color:var(--accent1);border:1px solid rgba(255,255,255,0.06)}
+  .small{font-size:13px;color:var(--muted)}
+
+  /* right: preview + overlay */
+  .preview{display:flex;flex-direction:column;gap:12px}
+  .canvas-card{position:relative;border-radius:12px;overflow:hidden;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:12px;min-height:360px;display:flex;align-items:center;justify-content:center}
+  #previewImg{max-width:100%;max-height:520px;border-radius:8px;display:none;transition:transform 450ms cubic-bezier(.2,.9,.3,1)}
+  canvas.overlay{position:absolute;left:12px;top:12px;pointer-events:none}
+  .placeholder{color:var(--muted);text-align:center}
+
+  /* results panel */
+  .results{display:flex;flex-direction:column;gap:10px;padding:10px}
+  .res-row{display:flex;justify-content:space-between;align-items:center}
+  .chip{background:rgba(255,255,255,0.04);padding:8px 10px;border-radius:999px;font-weight:700;color:#dff6ff}
+
+  .stat{font-size:18px;font-weight:800}
+  .desc{color:var(--muted);font-size:13px}
+
+  /* loader */
+  .loader-wrap{display:flex;align-items:center;gap:12px}
+  .dot {width:12px;height:12px;border-radius:50%;background:rgba(255,255,255,0.12);animation:blink 1.2s infinite}
+  .dot:nth-child(1){animation-delay:0s}
+  .dot:nth-child(2){animation-delay:0.12s}
+  .dot:nth-child(3){animation-delay:0.24s}
+  @keyframes blink{0%{transform:scale(.7);opacity:.6}50%{transform:scale(1);opacity:1}100%{transform:scale(.7);opacity:.6}}
+
+  .summary{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:12px;border-radius:10px;color:var(--muted);font-size:14px}
+
+  .actions{display:flex;gap:8px;margin-top:10px}
+  .success{background:linear-gradient(90deg,#7be2a1,#00d68a);color:#042033}
+  .download{background:linear-gradient(90deg,#ffc86b,#ff7b7b);color:#042033}
+
+  footer{margin-top:18px;text-align:center;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="logo">EMA</div>
+        <div>
+          <h1>AutoClaim AI — Damage Detection (Mock)</h1>
+          <p class="lead">Upload a photo → watch the AI analyze damage, estimate cost & flag risk.</p>
+        </div>
+      </div>
+      <div class="small">Prototype • Demo only</div>
+    </header>
+
+    <div class="grid">
+      <!-- LEFT: controls -->
+      <div class="card">
+        <div class="label">Upload Photo</div>
+        <div class="file-row">
+          <label class="btn" for="fileInput">Choose Photo</label>
+          <button class="btn ghost" id="sampleBtn">Use Sample</button>
+          <input id="fileInput" type="file" accept="image/*"/>
+        </div>
+
+        <div style="height:12px"></div>
+
+        <div class="label">AI Controls</div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button class="btn" id="runBtn" disabled>Run Analysis</button>
+          <button class="btn ghost" id="autoToggle">Auto-run: OFF</button>
+        </div>
+
+        <div style="height:12px"></div>
+
+        <div class="label">Quick Info</div>
+        <div class="small">• Demo simulates multi-agent steps: detection → cost modeling → fraud scoring.</div>
+        <div style="height:14px"></div>
+        <div class="label">Tips</div>
+        <ul class="small" style="margin:6px 0 0 18px;color:var(--muted)">
+          <li>Use a clear car photo (front/side/rear).</li>
+          <li>Try sample image for instant demo.</li>
+        </ul>
+      </div>
+
+      <!-- RIGHT: preview + results -->
+      <div class="preview">
+        <div class="canvas-card">
+          <img id="previewImg" alt="preview">
+          <canvas class="overlay" id="overlay"></canvas>
+          <div id="placeholder" class="placeholder">
+            <div style="font-weight:700;margin-bottom:8px">No image selected</div>
+            <div class="desc">Upload a photo or use the sample to see the mock AI in action.</div>
+          </div>
+        </div>
+
+        <div class="card results" style="margin-top:0">
+          <div class="res-row">
+            <div>
+              <div class="desc">Status</div>
+              <div id="statusText" class="stat">Idle</div>
+            </div>
+            <div>
+              <div class="desc">Fraud Risk</div>
+              <div id="fraud" class="chip">—</div>
+            </div>
+          </div>
+
+          <div style="height:8px"></div>
+
+          <div class="res-row">
+            <div>
+              <div class="desc">Estimated Repair</div>
+              <div id="cost" class="stat">—</div>
+            </div>
+            <div>
+              <div class="desc">Complexity</div>
+              <div id="complex" class="chip">—</div>
+            </div>
+          </div>
+
+          <div style="height:10px"></div>
+
+          <div id="analysisArea" style="display:none">
+            <div class="label">Detected Parts</div>
+            <div id="partsList" class="summary"></div>
+
+            <div style="height:8px"></div>
+            <div class="label">Investigation Summary</div>
+            <div id="investSummary" class="summary"></div>
+
+            <div class="actions">
+              <button class="btn success" id="approveBtn">Approve (Demo)</button>
+              <button class="btn download" id="downloadBtn">Download Summary (PDF)</button>
+            </div>
+          </div>
+
+          <div id="loaderArea" style="display:none; margin-top:10px">
+            <div class="loader-wrap">
+              <div style="font-weight:700">AI Agents running</div>
+              <div style="display:flex;gap:6px">
+                <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+              </div>
+            </div>
+            <div style="height:10px"></div>
+            <div class="small">Stages: detection · cost-model · fraud-check · summary</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer>AutoClaim AI • Prototype (simulated) — Ema APM take-home</footer>
+  </div>
+
+<script>
+  // Elements
+  const fileInput = document.getElementById('fileInput');
+  const sampleBtn = document.getElementById('sampleBtn');
+  const previewImg = document.getElementById('previewImg');
+  const placeholder = document.getElementById('placeholder');
+  const overlay = document.getElementById('overlay');
+  const runBtn = document.getElementById('runBtn');
+  const autoToggle = document.getElementById('autoToggle');
+
+  const statusText = document.getElementById('statusText');
+  const fraudEl = document.getElementById('fraud');
+  const costEl = document.getElementById('cost');
+  const complexEl = document.getElementById('complex');
+  const partsList = document.getElementById('partsList');
+  const investSummary = document.getElementById('investSummary');
+  const analysisArea = document.getElementById('analysisArea');
+  const loaderArea = document.getElementById('loaderArea');
+  const approveBtn = document.getElementById('approveBtn');
+  const downloadBtn = document.getElementById('downloadBtn');
+
+  let autoRun = false;
+  let currentResults = null;
+
+  // Sample embedded SVG image for instant demo (reliable)
+  const sampleData = 'data:image/svg+xml;utf8,' + encodeURIComponent(`
+    <svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900">
+      <rect width="100%" height="100%" fill="#071228"/>
+      <g transform="translate(120,100)">
+        <rect x="0" y="0" width="1160" height="700" rx="16" fill="#031826"/>
+        <g fill="#6ad1ff" opacity="0.5">
+          <rect x="60" y="220" width="420" height="160" rx="10"/>
+          <rect x="540" y="160" width="420" height="220" rx="10"/>
+          <rect x="320" y="420" width="280" height="160" rx="10"/>
+        </g>
+        <text x="60" y="80" fill="#8bd1ff" font-size="54" font-weight="700">Sample Car Photo</text>
+      </g>
+    </svg>
+  `);
+
+  // Helpers for UI
+  function showPlaceholder(show) {
+    placeholder.style.display = show ? 'block' : 'none';
+  }
+  function enableRun(enabled) {
+    runBtn.disabled = !enabled;
+  }
+
+  // Handle file selection / preview
+  fileInput.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { alert('Please upload an image file'); return; }
+    const reader = new FileReader();
+    reader.onload = (ev) => loadPreview(ev.target.result);
+    reader.readAsDataURL(file);
+  });
+
+  sampleBtn.addEventListener('click', () => {
+    loadPreview(sampleData);
+    enableRun(true);
+    if (autoRun) runAnalysis();
+  });
+
+  // clicking choose label
+  document.querySelector('label[for="fileInput"]')?.addEventListener('click', ()=> fileInput.click());
+
+  // Preview loader
+  function loadPreview(src) {
+    previewImg.style.display = 'none';
+    showPlaceholder(false);
+    analysisArea.style.display = 'none';
+    loaderArea.style.display = 'none';
+    overlay.width = 0; overlay.height = 0;
+    previewImg.src = src;
+    previewImg.onload = () => {
+      // small pop animation
+      previewImg.style.transform = 'scale(.98)';
+      setTimeout(()=> previewImg.style.transform = 'scale(1)', 80);
+
+      previewImg.style.display = 'block';
+      // fit overlay canvas to image displayed size
+      const rect = previewImg.getBoundingClientRect();
+      overlay.style.left = previewImg.offsetLeft + 'px';
+      overlay.style.top = previewImg.offsetTop + 'px';
+      overlay.width = Math.round(previewImg.clientWidth);
+      overlay.height = Math.round(previewImg.clientHeight);
+      overlay.style.width = previewImg.clientWidth + 'px';
+      overlay.style.height = previewImg.clientHeight + 'px';
+      // clear canvas
+      const ctx = overlay.getContext('2d'); ctx.clearRect(0,0,overlay.width, overlay.height);
+      enableRun(true);
+      if (autoRun) runAnalysis();
+    };
+    previewImg.onerror = () => { alert('Failed to load image'); showPlaceholder(true); enableRun(false); };
+  }
+
+  // Run analysis button
+  runBtn.addEventListener('click', runAnalysis);
+  autoToggle.addEventListener('click', ()=>{
+    autoRun = !autoRun;
+    autoToggle.textContent = 'Auto-run: ' + (autoRun ? 'ON' : 'OFF');
+    autoToggle.classList.toggle('btn');
+  });
+
+  function runAnalysis(){
+    if (!previewImg.src) { alert('Upload an image first'); return; }
+    // reset UI
+    statusText.textContent = 'Analyzing...';
+    fraudEl.textContent = '—'; costEl.textContent = '—'; complexEl.textContent = '—';
+    partsList.innerHTML = ''; investSummary.innerHTML = '';
+    analysisArea.style.display = 'none';
+    loaderArea.style.display = 'block';
+
+    // Simulate staged multi-agent pipeline with realistic delays
+    setTimeout(()=> {
+      statusText.textContent = 'Detecting damage zones';
+      // detection stage: draw boxes
+      currentResults = fakeDetect(previewImg, overlay);
+      drawBoxes(currentResults.boxes);
+    }, 700);
+
+    setTimeout(()=> {
+      statusText.textContent = 'Estimating repair cost';
+      // cost modelling
+      currentResults.total = currentResults.partsCost + currentResults.laborCost;
+      costEl.textContent = '₹' + numberWithCommas(currentResults.total);
+    }, 1600);
+
+    setTimeout(()=> {
+      statusText.textContent = 'Running fraud & triage agents';
+      currentResults.fraudProb = Math.round(Math.max(3, Math.random()*28));
+      fraudEl.textContent = currentResults.fraudProb + '%';
+      currentResults.complex = currentResults.boxes.length >= 3 ? 'Medium' : 'Low';
+      complexEl.textContent = currentResults.complex;
+    }, 2300);
+
+    setTimeout(()=> {
+      // summary generation final
+      statusText.textContent = 'Summary ready';
+      loaderArea.style.display = 'none';
+      analysisArea.style.display = 'block';
+      populateSummary(currentResults);
+    }, 3000 + Math.random()*300);
+  }
+
+  // Fake detection - generates boxes relative to displayed image
+  function fakeDetect(img, canvas){
+    const w = canvas.width || Math.max(200, img.clientWidth);
+    const h = canvas.height || Math.max(120, img.clientHeight);
+    // choose 2-4 boxes depending on aspect
+    const count = Math.min(4, 2 + Math.floor(Math.random()*3));
+    const boxes = [];
+    // simple layout patterns
+    if (count === 2) {
+      boxes.push(rectRel(w,h,0.08,0.45,0.34,0.20,'Front bumper'));
+      boxes.push(rectRel(w,h,0.56,0.28,0.30,0.24,'Headlight'));
+    } else if (count === 3) {
+      boxes.push(rectRel(w,h,0.06,0.38,0.32,0.18,'Front bumper'));
+      boxes.push(rectRel(w,h,0.52,0.22,0.34,0.26,'Headlight'));
+      boxes.push(rectRel(w,h,0.36,0.62,0.26,0.18,'Left door dent'));
+    } else {
+      boxes.push(rectRel(w,h,0.06,0.34,0.30,0.18,'Front bumper'));
+      boxes.push(rectRel(w,h,0.52,0.18,0.34,0.26,'Headlight'));
+      boxes.push(rectRel(w,h,0.36,0.60,0.24,0.18,'Left door dent'));
+      boxes.push(rectRel(w,h,0.74,0.56,0.18,0.14,'Rear panel'));
+    }
+    // fabricate costs
+    const parts = boxes.length * (7000 + Math.round(Math.random()*1500));
+    const labor = boxes.length * (2200 + Math.round(Math.random()*600));
+    return { boxes, partsCost: parts, laborCost: labor, total: parts + labor, variance: Math.round( (parts + labor) * 0.08 ) };
+  }
+
+  function rectRel(w,h,rx,ry,rw,rh,label){
+    return { x: Math.round(w*rx), y: Math.round(h*ry), w: Math.round(w*rw), h: Math.round(h*rh), label };
+  }
+
+  // draw boxes on overlay canvas
+  function drawBoxes(boxes){
+    const ctx = overlay.getContext('2d');
+    ctx.clearRect(0,0,overlay.width,overlay.height);
+    ctx.lineWidth = Math.max(2, Math.round(overlay.width * 0.008));
+    ctx.strokeStyle = 'rgba(255,200,90,0.95)';
+    ctx.fillStyle = 'rgba(255,200,90,0.08)';
+    ctx.font = Math.max(12, Math.round(overlay.width * 0.035)) + 'px Inter, Arial';
+    ctx.textBaseline = 'top';
+    boxes.forEach(b=>{
+      ctx.beginPath();
+      ctx.rect(b.x, b.y, b.w, b.h);
+      ctx.fill();
+      ctx.stroke();
+      // label background
+      const textW = ctx.measureText(b.label).width;
+      ctx.fillStyle = 'rgba(10,12,16,0.66)';
+      ctx.fillRect(b.x + 6, b.y + 6, textW + 12, 26);
+      ctx.fillStyle = 'rgba(255,255,255,0.94)';
+      ctx.fillText(b.label, b.x + 12, b.y + 8);
+      ctx.fillStyle = 'rgba(255,200,90,0.08)';
+    });
+  }
+
+  // populate parts list & summary
+  function populateSummary(res){
+    partsList.innerHTML = res.boxes.map(b=>`• ${b.label}`).join('<br>');
+    const low = Math.max(0, res.total - Math.round(res.variance * 0.8));
+    const high = res.total + res.variance;
+    investSummary.innerHTML = `
+      <strong>Overview</strong><br>
+      Auto-detected ${res.boxes.length} damaged area(s).<br><br>
+      <strong>Estimate</strong><br>
+      Parts: ₹${numberWithCommas(res.partsCost)} &nbsp;|&nbsp; Labor: ₹${numberWithCommas(res.laborCost)}<br>
+      <strong>Settlement Range</strong>: ₹${numberWithCommas(low)} – ₹${numberWithCommas(high)}<br><br>
+      <strong>Recommended actions</strong><br>
+      1) Route to ${res.boxes.length>=3 ? 'Medium' : 'Low'} complexity queue.<br>
+      2) Contact claimant to confirm incident details.<br>
+      3) Approve provisional settlement within recommended range.
+    `;
+    // set visible values too
+    costEl.textContent = '₹' + numberWithCommas(res.total);
+    // fraud, complexity already set in staged steps - but ensure values present
+    if (!fraudEl.textContent || fraudEl.textContent === '—') fraudEl.textContent = Math.max(5, Math.round(Math.random()*22)) + '%';
+    if (!complexEl.textContent || complexEl.textContent === '—') complexEl.textContent = res.boxes.length>=3 ? 'Medium' : 'Low';
+    currentResults = res;
+  }
+
+  // approve / download
+  approveBtn.addEventListener('click', ()=> {
+    alert('Approved (simulated).');
+  });
+
+  downloadBtn.addEventListener('click', async ()=>{
+    if (!currentResults) { alert('Run analysis first'); return; }
+    // generate a snapshot of the investSummary + partsList
+    const container = document.createElement('div');
+    container.style.width = '792px';
+    container.style.padding = '24px';
+    container.style.background = '#fff';
+    container.style.color = '#000';
+    container.style.fontFamily = 'Arial, sans-serif';
+    container.innerHTML = `
+      <h2>Investigation Summary</h2>
+      <div><strong>Detected Parts:</strong><br>${currentResults.boxes.map(b=>b.label).join(', ')}</div>
+      <div style="margin-top:10px"><strong>Estimate:</strong> ₹${numberWithCommas(currentResults.total)}</div>
+      <div style="margin-top:10px"><strong>Settlement Range:</strong> ₹${numberWithCommas(Math.max(0,currentResults.total - Math.round(currentResults.variance * 0.8)))} – ₹${numberWithCommas(currentResults.total + currentResults.variance)}</div>
+      <div style="margin-top:14px"><strong>Fraud Risk:</strong> ${fraudEl.textContent}</div>
+      <div style="margin-top:14px"><strong>Recommended Actions:</strong><br>Route to ${currentResults.boxes.length>=3 ? 'Medium' : 'Low'} complexity queue. Contact claimant for confirmation.</div>
+    `;
+    document.body.appendChild(container);
+    // use html2canvas
+    try {
+      const canvas = await html2canvas(container, { scale: 2 });
+      const imgData = canvas.toDataURL('image/png');
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF('p','mm','a4');
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const imgProps = pdf.getImageProperties(imgData);
+      const imgWidth = pageWidth - 20; // margins
+      const imgHeight = (imgProps.height * imgWidth) / imgProps.width;
+      pdf.addImage(imgData, 'PNG', 10, 10, imgWidth, imgHeight);
+      pdf.save('investigation-summary.pdf');
+    } catch (err) {
+      alert('PDF export failed: ' + err.message);
+    } finally {
+      document.body.removeChild(container);
+    }
+  });
+
+  // helper
+  function numberWithCommas(x){ return x.toString().replace(/\B(?=(\d{3})+(?!\d))/g,","); }
+
+  // initialize small UX
+  showPlaceholder(true);
+  enableRun(false);
+
+  // optional: auto-load sample for demo speed
+  // setTimeout(()=> sampleBtn.click(), 200);
+</script>
+</body>
+</html>
+
+
+
+
+
